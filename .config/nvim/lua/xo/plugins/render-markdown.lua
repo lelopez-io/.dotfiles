@@ -18,9 +18,11 @@
 -- Auto-detection can't see kitty support here: herdr panes hide the host
 -- TERM (HERDR_IMAGE_PROTOCOL advertises the relay), and TERM_PROGRAM doesn't
 -- cross SSH (OUTER_TERMINAL declares Ghostty on hosts we reach from it).
+-- Rex answers kitty graphics queries itself.
 if
     vim.env.HERDR_IMAGE_PROTOCOL == "kitty"
     or vim.env.TERM_PROGRAM == "ghostty"
+    or vim.env.TERM_PROGRAM == "rex"
     or vim.env.OUTER_TERMINAL == "ghostty"
 then
     require("image").setup({ backend = "kitty" })
