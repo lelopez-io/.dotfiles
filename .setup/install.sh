@@ -67,6 +67,7 @@ run 04-shell.sh "Setting up shell environment..."
 run 05-git.sh "Setting up Git configuration..."
 run 06-forks.sh "Building patched forks..."
 run 07-agents.sh "Setting up agents..."
+run 08-rex.sh "Setting up Rex..."
 
 echo "=== Setup Complete! ==="
 echo "NOTE: You may need to restart your terminal for all changes to take effect."
