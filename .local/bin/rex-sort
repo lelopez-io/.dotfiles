@@ -1,0 +1,21 @@
+#!/bin/bash
+# rex-sort — order this server's sessions by the last status change any of
+# their programs reported (OSC 7501), newest first. Sessions with only
+# shells keep their relative order at the end.
+set -euo pipefail
+command -v jq > /dev/null 2>&1 || { echo "rex-sort: jq not found" >&2; exit 1; }
+
+# Session-scoped calls need -s: a block id resolves only in its own session.
+rex ls --json < /dev/null | jq -r '.sessions[].session_id' |
+while read -r sid; do
+  last=$(rex api call -s "$sid" session.list_blocks '{}' < /dev/null \
+    | jq -r '.blocks[] | select(.creator_name == "com.superlogical.terminal") | .block_id' |
+    while read -r bid; do
+      rex block call -s "$sid" -b "$bid" program_status < /dev/null 2> /dev/null \
+        | jq -r '.records[]? | select(.id == null) | .updated_at'
+    done | sort | tail -1)
+  printf '%s\t%s\n' "${last:-0}" "$sid"
+done | sort -s -r -t $'\t' -k1,1 | cut -f2 |
+while read -r sid; do
+  rex session move "$sid" --index 999 < /dev/null
+done
