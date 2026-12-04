@@ -1,5 +1,6 @@
 [tools]
 bun = "latest"
+fnox = "1.31.1"
 go = "1.24.4"
 node = "22.23.4"
 python = "3.12"
