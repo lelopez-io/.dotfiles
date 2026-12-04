@@ -38,5 +38,16 @@ source $HOME/.zaliases
 source $HOME/.zfunctions
 source $HOME/.zoptions
 
+# One CA bundle for every TLS client; guarded so a machine without it keeps
+# its system default instead of pointing at a missing file.
+ca_bundle=/opt/homebrew/etc/ca-certificates/cert.pem
+if [[ -f $ca_bundle ]]; then
+    export SSL_CERT_FILE=$ca_bundle
+    export NODE_OPTIONS=--use-openssl-ca
+    export NODE_EXTRA_CA_CERTS=$ca_bundle   # Claude Code's runtime reads this, not SSL_CERT_FILE
+    export AWS_CA_BUNDLE=$ca_bundle
+fi
+unset ca_bundle
+
 # local overrides (untracked, non-secret — template: .zshrc.local.example)
 [[ -f $HOME/.zshrc.local ]] && source $HOME/.zshrc.local
