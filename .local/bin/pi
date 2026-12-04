@@ -41,7 +41,7 @@ if [ "$wrapper" = pie ]; then
     esac
 else
     # A resume names its session, and that id outranks the cwd: it may have
-    # started under another org, or none (agent-session-mark). Fresh starts,
+    # started under another tree, or none (agent-session-mark). Fresh starts,
     # pickers, and partial ids name no exact session, so cwd decides for them.
     session_id=""
     prev=""

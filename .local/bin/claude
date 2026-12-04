@@ -9,6 +9,8 @@
 # Profile resolves to a 1Password item named "cld | <profile>" with two fields:
 #   credential   the API key or OAuth token
 #   env_var      ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN
+# A tree whose fnox config defines profile "cld-<profile>" supplies the key
+# from its age-encrypted cache instead.
 # Without a profile, launches claude with the default config.
 
 set -euo pipefail
@@ -23,6 +25,8 @@ Usage: claude [claude args...]         profile resolved from session or cwd
 Profile resolves to a 1Password item named "cld | <profile>" with two fields:
   credential   the API key or OAuth token
   env_var      ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN
+A tree whose fnox config defines profile "cld-<profile>" supplies the key
+from its age-encrypted cache instead.
 
 Without a profile, launches claude with the default config.
 Flags (e.g. --resume) without a profile are passed through.
@@ -52,6 +56,25 @@ shared_settings() {
   printf '%s' "$f"
 }
 
+# Captured first: piped into grep -q, fnox can lose its last write to the
+# closed pipe and exit nonzero, which pipefail turns into a miss.
+fnox_has_profile() {
+  command -v fnox >/dev/null || return 1
+  local profiles
+  profiles=$(fnox profiles --no-color 2>/dev/null) || return 1
+  grep -q "^  $1 " <<< "$profiles"
+}
+
+# Subshell: the tree's env and the age key pipe never reach claude. The tree's
+# mise [env] locates the age key: AGE_OP_ITEM, AGE_OP_VAULT, and AGE_OP_ACCOUNT
+# when it lives outside op's default account. --no-defaults keeps the tree's
+# other secrets out of the session; agents reach those through fnox mcp.
+fnox_export() (
+  eval "$(mise hook-env -s bash 2>/dev/null)"
+  FNOX_AGE_KEY_FILE=<(op document get "$AGE_OP_ITEM" --vault "$AGE_OP_VAULT" ${AGE_OP_ACCOUNT:+--account "$AGE_OP_ACCOUNT"}) \
+    fnox export -f shell -P "$1" --no-defaults
+)
+
 wrapper=${0##*/}
 profile=""
 
@@ -64,7 +87,7 @@ if [ "$wrapper" = cld ]; then
     esac
 else
     # A resumed session keeps the profile it started under (agent-session-mark).
-    # The resuming shell's cwd may belong to another org, or to none. Only an
+    # The resuming shell's cwd may sit in another tree, or none. Only an
     # explicit --resume id consults the record. -c and the picker stay on cwd.
     session_id=""
     prev=""
@@ -86,7 +109,12 @@ else
     fi
 fi
 
-if [ -n "$profile" ]; then
+if [ -n "$profile" ] && fnox_has_profile "cld-$profile"; then
+    fnox_env=$(fnox_export "cld-$profile") \
+        || { echo "$wrapper: failed to read fnox profile 'cld-$profile'" >&2; exit 1; }
+    echo "Starting Claude Code [$profile via fnox]" >&2
+    eval "$fnox_env"
+elif [ -n "$profile" ]; then
     op_item="cld | $profile"
     key=$(op item get "$op_item" --fields credential --reveal) \
         || { echo "$wrapper: failed to read credential from 1Password item '$op_item'" >&2; exit 1; }
