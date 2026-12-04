@@ -1,14 +1,42 @@
 #!/bin/bash
 # git-graph — a live hunk pane with serie's graph as a strip below, hunk
-# following the graph cursor (also `git graph`). herdr popups cannot be
-# split and hunk needs a real tty, so the layout is panes, synced by
-# hunk's session daemon re-pointing a live pane.
+# following the graph cursor (also `git graph`). Popups cannot be split
+# and hunk needs a real tty, so the layout is herdr or Rex panes, synced
+# by hunk's session daemon re-pointing a live pane.
 #
 #   git-graph             hunk on the worktree in this pane, serie under
 #   git-graph --range <r> the same, serie showing only revisions <r> (gb)
 #   git-graph --send <h>  load commit <h> into the hunk pane (serie's v);
 #                         the WIP row's zero hash loads the working tree
 set -euo pipefail
+
+# Pane ops for whichever multiplexer owns the id: Rex ids start block:.
+# fg_procs prints the pane's foreground processes as [{pid, name}]. Rex
+# names only the group's leader, so its members come from pgrep.
+fg_procs() {
+  local pg
+  case $1 in
+    block:*)
+      pg=$(rex block call -b "$1" process | jq -r '.foreground.pid // empty')
+      [ -n "$pg" ] || { echo '[]'; return 0; }
+      pgrep -l -g "$pg" | jq -Rsc '[split("\n")[] | select(length > 0)
+        | capture("^(?<pid>[0-9]+) (?<name>.*)$") | .pid |= tonumber]' ;;
+    *) herdr pane process-info --pane "$1" \
+         | jq -c '[.result.process_info.foreground_processes[]? | {pid, name}]' ;;
+  esac
+}
+pane_run() {
+  case $1 in
+    block:*) rex send -b "$1" "$2" && rex send-key -b "$1" enter ;;
+    *) herdr pane run "$1" "$2" ;;
+  esac
+}
+pane_send_q() {
+  case $1 in block:*) rex send-key -b "$1" q ;; *) herdr pane send-keys "$1" q ;; esac
+}
+pane_close() {
+  case $1 in block:*) rex block close "$1" ;; *) herdr pane close "$1" ;; esac
+}
 
 # Serie's v and i run inside the layout, where serie-follow's exported
 # pane id pins the session — without it a second hunk on the repo (a gi
@@ -17,8 +45,8 @@ resolve_target() {
   target=(--repo .)
   [ -n "${GIT_GRAPH_HUNK_PANE:-}" ] || return 0
   local pids sid list
-  pids=$(herdr pane process-info --pane "$GIT_GRAPH_HUNK_PANE" 2>/dev/null \
-    | jq -c '[.result.process_info.foreground_processes[].pid]') || return 0
+  pids=$(fg_procs "$GIT_GRAPH_HUNK_PANE" 2>/dev/null | jq -c '[.[].pid]') \
+    || return 0
   # Through a file, not a pipe: hunk's listing exits without draining
   # stdout, so past 64K of sessions the tail is lost and jq dies on the
   # half object, which pipefail turns into a dead follow.
@@ -36,12 +64,11 @@ resolve_target() {
 # hunk unwinds normally; guarded on hunk still owning the pane so a
 # hunk quit earlier doesn't get q typed into its shell.
 if [ "${1:-}" = "--teardown" ]; then
-  if herdr pane process-info --pane "$2" 2>/dev/null \
-      | jq -e '[.result.process_info.foreground_processes[]?
-                | select(.name == "hunk")] | length > 0' > /dev/null; then
-    herdr pane send-keys "$2" q > /dev/null 2>&1 || true
+  if fg_procs "$2" 2>/dev/null | jq -e 'any(.name == "hunk")' > /dev/null; then
+    pane_send_q "$2" > /dev/null 2>&1 || true
   fi
-  exec herdr pane close "$3" > /dev/null 2>&1
+  pane_close "$3" > /dev/null 2>&1
+  exit
 fi
 
 if [ "${1:-}" = "--send" ]; then
@@ -70,24 +97,35 @@ for cmd in hunk serie jq; do
   command -v "$cmd" > /dev/null 2>&1 || {
     echo "git-graph: $cmd not found — brew install it first." >&2; exit 1; }
 done
-[ -n "${HERDR_PANE_ID:-}" ] || {
-  echo "git-graph: not inside a herdr pane — the layout needs herdr splits." >&2
+if [ -n "${HERDR_PANE_ID:-}" ]; then
+  self=$HERDR_PANE_ID
+elif [ -n "${REX_BLOCK:-}" ]; then
+  self=$REX_BLOCK
+else
+  echo "git-graph: not inside a herdr or Rex pane — the layout needs splits." >&2
   exit 1
-}
+fi
 git rev-parse --is-inside-work-tree > /dev/null
 
-# --ratio is the current pane's share: hunk keeps 75% at full width,
-# enough for its side-by-side layout. --focus lands you in serie.
-pane_id=$(herdr pane split --current --direction down --ratio 0.75 \
-    --cwd "$PWD" --focus | jq -r '.result.pane.pane_id')
+# This pane keeps 75%, enough for hunk's side-by-side layout at full
+# width, and focus lands in serie. herdr's --ratio is this pane's share,
+# Rex's the new pane's percent.
+case $self in
+  block:*)
+    pane_id=$(rex split -b "$self" --split=below --ratio 25 -c "$PWD" --json \
+      | jq -r '.block_ids[0]') ;;
+  *)
+    pane_id=$(herdr pane split --current --direction down --ratio 0.75 \
+        --cwd "$PWD" --focus | jq -r '.result.pane.pane_id') ;;
+esac
 [ -n "$pane_id" ] && [ "$pane_id" != "null" ] || {
-  echo "git-graph: herdr pane split returned no pane id" >&2; exit 1; }
+  echo "git-graph: pane split returned no pane id" >&2; exit 1; }
 
 # GIT_GRAPH_HUNK_PANE pins v and the select hook to this pane's hunk
 # session, so a second hunk on the repo cannot misroute reloads. The
 # cursor-follow itself is serie's trigger = "select" command.
-herdr pane run "$pane_id" \
-    "GIT_GRAPH_HUNK_PANE=$HERDR_PANE_ID $serie_cmd; git-graph --teardown $HERDR_PANE_ID $pane_id" > /dev/null
+pane_run "$pane_id" \
+    "GIT_GRAPH_HUNK_PANE=$self $serie_cmd; git-graph --teardown $self $pane_id" > /dev/null
 
 # Quitting either side ends the whole layout: the strip tears this pane's
 # hunk down when serie exits, and this path closes the strip when hunk
@@ -96,9 +134,7 @@ herdr pane run "$pane_id" \
 # The worktree, not HEAD: serie boots with the WIP row selected, and
 # the select hook treats its boot selection as baseline, never firing.
 zsh -lc 'hunk diff' || true
-if herdr pane process-info --pane "$pane_id" 2>/dev/null \
-    | jq -e '[.result.process_info.foreground_processes[]?
-              | select(.name == "serie" or (.name | startswith("python")))]
-             | length > 0' > /dev/null; then
-  herdr pane close "$pane_id" > /dev/null 2>&1 || true
+if fg_procs "$pane_id" 2>/dev/null \
+    | jq -e 'any(.name == "serie" or (.name | startswith("python")))' > /dev/null; then
+  pane_close "$pane_id" > /dev/null 2>&1 || true
 fi
