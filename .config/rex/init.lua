@@ -51,12 +51,16 @@ local settings = {
   ["interface.appearance.scheme"] = "dark",
   ["themes.light.palette"] = "silver-point-light",
   ["terminal.selection.copy_on_select"] = true,
+  ["interface.toolbar.layout"] = "left",
 }
+local dark_theme = "/Applications/Ghostty.app/Contents/Resources/ghostty/themes/Relaxed"
 
 rex.action{
   name  = "apply_settings",
   title = "Apply Settings from init.lua",
   run   = function()
+    -- Import selects the theme for the current appearance, which is dark.
+    rex.client.queue("client.theme.import", { path = dark_theme })
     for key, value in pairs(settings) do
       rex.client.queue("client.setting." .. key, { value = value })
     end
