@@ -106,3 +106,7 @@ rex.bind("ctrl+a>o", "popup", { command = "nvim .", w = 0.75 })
 rex.bind("ctrl+a>shift+o", "popup", {
   command = 'cd "${OBSIDIAN_VAULT:?set in ~/.zshrc.local}" && nvim .', w = 0.75,
 })
+
+-- Most recently active sessions first. A script, because Lua's rex.call
+-- reaches only the session it runs in; the popup closes when it finishes.
+rex.bind("ctrl+a>s", "popup", { command = "rex-sort", w = 0.4, h = 0.2 })
