@@ -8,14 +8,12 @@
 # lints ~/.local/bin, and the prompt is versioned with the dotfiles.
 set -euo pipefail
 
-# Drafting command, read as a full command line from a per-machine,
-# uncommitted file — any agent works because pie and cld share one
-# interface: <wrapper> <profile> <agent args...> (house rule: AI access
-# stays behind 1Password, resolved per invocation into the child's env).
-#   ~/.config/git-ai-commit/agent — one line, e.g.:
-#     pie <profile> -p     # pi,    via 1Password item "pi | <profile>"
-#     cld <profile> -p     # claude, via 1Password item "cld | <profile>"
-# Args to this script override the file.
+# Drafting command, a full command line — any agent works because pie and
+# cld share one interface: <wrapper> <profile> <agent args...> (house rule:
+# AI access stays behind 1Password, resolved per invocation into the
+# child's env), e.g.:
+#   pie <profile> -p     # pi,    via 1Password item "pi | <profile>"
+#   cld <profile> -p     # claude, via the tree's fnox profile or the item
 #
 # Why per-invocation resolution: popup/headless contexts (lazygit via herdr
 # server) run `zsh -c` — no shell startup files, so exported keys vanish.
@@ -26,25 +24,21 @@ set -euo pipefail
 #   1. CLI args — one-off override:  git-ai-commit cld <profile> -p
 #   2. git config git-ai-commit.agent — per-REPO: `git config
 #      git-ai-commit.agent "..."` in a clone (.git/config, never committed).
-#      Per-ORG: self-describing blocks in ~/.config/git-ai-commit/*.inc
-#      (gitdir + agent); 05-git.sh wires each as a git includeIf, and git's
-#      own precedence (repo > org > user) does the layering.
-#   3. ~/.config/git-ai-commit/agent — per-machine default (fallback)
+#   3. `claude -p` when agent-profile names a claude profile here (the
+#      tree's AGENT_PROFILE_CLAUDE); the wrapper resolves profile and key.
 if [ "$#" -gt 0 ]; then
   agent_cmd=("$@")
 else
   configured=$(git config --get git-ai-commit.agent 2>/dev/null || true)
   if [ -n "$configured" ]; then
     read -ra agent_cmd <<< "$configured"
+  elif [ -n "$(agent-profile claude)" ]; then
+    agent_cmd=(claude -p)
   else
-    agent_file="$HOME/.config/git-ai-commit/agent"
-    [ -f "$agent_file" ] || {
-      echo "git-ai-commit: no drafting command configured" >&2
-      echo "set one: git config git-ai-commit.agent 'pie <profile> -p'   (this repo)" >&2
-      echo "or:      echo 'pie <profile> -p' > $agent_file              (machine default)" >&2
-      exit 1
-    }
-    read -ra agent_cmd < "$agent_file"
+    echo "git-ai-commit: no drafting command configured" >&2
+    echo "set one: git config git-ai-commit.agent 'cld <profile> -p'   (this repo)" >&2
+    echo "or:      AGENT_PROFILE_CLAUDE = \"<profile>\" in the tree's .mise.toml [env]" >&2
+    exit 1
   fi
 fi
 
