@@ -39,6 +39,17 @@ block%ssh -o "ForwardAgent=yes" host
 block%ssh "host" -L 8080:localhost:80
 block%ssh host -D 1080
 allow%ssh host 'grep -R -L pattern .'
+block%rex forward new -L 8080:localhost:80
+block%rex fwd new -R 9000:localhost:3000
+block%rex forward ssh-agent
+block%rex -S studio forward share 3000:localhost:3000
+block%~/.local/bin/rex forward open 8080
+block%echo hi; rex forward new -L 1:a:2
+allow%rex forward ls
+allow%rex forward close 3
+allow%rex forward new --help
+allow%rex capture -b B --trim | grep forward
+allow%echo "rex forward new is blocked"
 block%op read "op://v/i/f"
 allow%op read op://v/i/f > /tmp/f
 allow%tool --token-stdin <(op read "op://v/i/f")
@@ -176,6 +187,17 @@ if has "$cmd" '(^|[;&|] )ssh '; then
     unquoted=$(printf '%s' "$cmd" | unquote)
     if has "$unquoted" '(^| )-[A-Za-z]*[ADLR]' || has "$cmd" "-o ?[$dq$sq]?[A-Za-z]*($fwd)"; then
         block 'ssh forwarding (-A/-L/-R/-D or a *Forward* keyword) is disabled in this fleet. Run it without forwarding, or ask the user.'
+    fi
+fi
+
+# rex forward tunnels the same traffic inside a Rex connection, where sshd's
+# no-port-forwarding and the ssh rule above never see it. Global options may
+# sit before the verb. Listing, closing and help stay allowed.
+if has "$cmd" '(^|[;&|] *)([^ ;&|]*/)?rex '; then
+    unquoted=$(printf '%s' "$cmd" | unquote)
+    verb='(^|[;&|] *)([^ ;&|]*/)?rex( [^;&|]*)? (forward|fwd) +(new|open|share|ssh-agent)'
+    if has "$unquoted" "$verb( |$)" && ! has "$unquoted" "$verb( [^;&|]*)? (-h|--help)( |$)"; then
+        block 'rex forward (new/open/share/ssh-agent) tunnels or forwards the ssh agent like ssh -L/-R/-A, which is disabled in this fleet. Ask the user.'
     fi
 fi
 
