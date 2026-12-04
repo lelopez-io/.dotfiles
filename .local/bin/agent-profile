@@ -1,9 +1,10 @@
 #!/bin/bash
 # agent-profile — print the 1Password profile for agent $1 in this directory.
 # Resolution order (first match wins):
-#   1. git config agent.<name>.profile   (agent-specific, per-repo/org includeIf)
-#   2. git config agent.profile          (context profile for ALL agents)
-#   3. ~/.config/agent-profiles/<name>   (machine-local default)
+#   1. git config agent.<name>.profile   (agent-specific, per repo)
+#   2. git config agent.profile          (per repo, ALL agents)
+#   3. AGENT_PROFILE_<NAME>              (the tree's mise.toml [env])
+#   4. ~/.config/agent-profiles/<name>   (machine-local default)
 # Empty output = no profile; callers decide what "bare" means for their agent.
 # Profile names are contexts, not keys: each wrapper resolves its own item
 # ("pi | <profile>", "cld | <profile>") which carries its own env_var.
@@ -11,6 +12,12 @@ set -euo pipefail
 agent="${1:?usage: agent-profile <name>}"
 profile=$(git config --get "agent.$agent.profile" 2>/dev/null || true)
 [ -z "$profile" ] && profile=$(git config --get agent.profile 2>/dev/null || true)
+# hook-env, not the inherited env: a headless `zsh -c` can carry another
+# tree's values, and hook-env drops those.
+if [ -z "$profile" ] && command -v mise >/dev/null; then
+  var="AGENT_PROFILE_$(printf '%s' "$agent" | tr '[:lower:]' '[:upper:]')"
+  profile=$(eval "$(mise hook-env -s bash 2>/dev/null)"; printf '%s' "${!var:-}")
+fi
 if [ -z "$profile" ]; then
   f="$HOME/.config/agent-profiles/$agent"
   [ -f "$f" ] && read -r profile < "$f" || true
