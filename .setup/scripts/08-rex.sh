@@ -36,5 +36,7 @@ defaults write "$REX_DOMAIN" Workspace.sidebarCollapsed -int 0
 defaults write "$REX_DOMAIN" Workspace.sidebarPosition -string left
 defaults write "$REX_DOMAIN" Workspace.tabBarEdge -string bottom
 defaults write "$REX_DOMAIN" Workspace.tabStyle -string vertical
+defaults write "$REX_DOMAIN" Workspace.terminalFontName -string "AnonymicePro Nerd Font Mono"
+defaults write "$REX_DOMAIN" Workspace.terminalFontPointSize -int 14
 
 echo "Rex theme set to Relaxed"

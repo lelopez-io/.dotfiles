@@ -52,6 +52,9 @@ local settings = {
   ["themes.light.palette"] = "silver-point-light",
   ["terminal.selection.copy_on_select"] = true,
   ["interface.toolbar.layout"] = "left",
+  -- Same family as Ghostty; Brewfile.development installs it.
+  ["terminal.typography.font"] = "AnonymicePro Nerd Font Mono",
+  ["terminal.typography.size"] = 14,
 }
 local dark_theme = "/Applications/Ghostty.app/Contents/Resources/ghostty/themes/Relaxed"
 
