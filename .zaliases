@@ -35,6 +35,13 @@ alias kc='kubectx'
 alias kn='kubens'
 alias ko='kc -u'
 
+# cloud sign-in
+# Print the URL and code instead of opening a browser, so it works over SSH
+# and in agent panes. aws-auth reads $AWS_PROFILE (awsprof) or --profile;
+# --update-adc refreshes the credentials Terraform and the Google SDKs read.
+alias aws-auth='aws sso login --no-browser --use-device-code'
+alias gcp-auth='gcloud auth login --no-launch-browser --update-adc'
+
 # docker
 alias dps='docker ps --format "table {{.Names}}\t{{.Status}}" | sed -e "s/k8s_[^_]*_//g" -e "s/_kube-system[^[:space:]]*//" | column -t'
 
