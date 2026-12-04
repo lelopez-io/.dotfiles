@@ -11,8 +11,10 @@ while IFS=$'\t' read -r sid slabel; do
     | jq -r '.blocks[] | select(.creator_name == "com.superlogical.terminal")
              | [.block_id, .label // ""] | @tsv' |
   while IFS=$'\t' read -r bid blabel; do
+    # A background task reports its own record, with an id; the pane's has none.
     rex block call -s "$sid" -b "$bid" program_status < /dev/null 2> /dev/null \
       | jq -r --arg s "$slabel" --arg l "$blabel" --arg b "$bid" \
-          '.records[]? | [$s, $l, .state, .effective_app // .app, .msg // "", $b] | @tsv'
+          '.records[]? | select(.id == null)
+           | [$s, $l, .state, .effective_app // .app, .msg // "", $b] | @tsv'
   done
 done
