@@ -9,12 +9,18 @@
 # Biometric unlock misbehaves in some terminal contexts — disable before signin.
 # OP_SESSION_* is the one sanctioned session-persistent credential; never
 # launch an agent from a shell that has it. Launches strip it as a backstop.
+# Every account, not op's default: a tree's age key can sit in another one.
 opsignin() {
     export OP_BIOMETRIC_UNLOCK_ENABLED=false
-    local session
-    session=$(op signin) || { echo "opsignin: op signin failed" >&2; return 1; }
-    eval "$session"
-    echo "1Password CLI session loaded (biometric unlock disabled)"
+    local account session loaded=0
+    for account in $(op account list --format=json | jq -r '.[].url'); do
+        session=$(op signin --account "$account") \
+            || { echo "opsignin: sign-in to $account failed" >&2; continue; }
+        eval "$session"
+        loaded=$((loaded + 1))
+    done
+    (( loaded )) || { echo "opsignin: no account signed in" >&2; return 1; }
+    echo "1Password CLI sessions loaded for $loaded account(s) (biometric unlock disabled)"
 }
 
 # No-arg picks via fzf so the profile name never enters shell history.

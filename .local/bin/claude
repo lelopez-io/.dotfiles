@@ -112,6 +112,9 @@ fi
 if [ -n "$profile" ] && fnox_has_profile "cld-$profile"; then
     fnox_env=$(fnox_export "cld-$profile") \
         || { echo "$wrapper: failed to read fnox profile 'cld-$profile'" >&2; exit 1; }
+    # fnox only warns when the age key is unreadable and exports nothing.
+    grep -q '^export ' <<< "$fnox_env" \
+        || { echo "$wrapper: fnox profile 'cld-$profile' resolved no key; is op signed in to the tree's AGE_OP_ACCOUNT?" >&2; exit 1; }
     echo "Starting Claude Code [$profile via fnox]" >&2
     eval "$fnox_env"
 elif [ -n "$profile" ]; then
